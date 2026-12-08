@@ -47,7 +47,17 @@ jobs:
         run: flutter pub get
 
       - name: Run static analysis
-        run: flutter analyze
+        run: |
+          set +e
+          flutter analyze --no-pub > analyze.log 2>&1
+          CODE=$?
+          cat analyze.log
+          if [ $CODE -ne 0 ]; then
+            while IFS= read -r line; do
+              echo "::error::$line"
+            done < analyze.log
+            exit $CODE
+          fi
 
       - name: Run tests
         run: flutter test
