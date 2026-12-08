@@ -25,7 +25,9 @@ final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
   final kpisFuture = client.from('v_dashboard_kpis').select().single();
   final branchesFuture = client.from('v_branch_dashboard_summary').select();
 
-  final results = await Future.wait([kpisFuture, branchesFuture]);
+  final results = await Future.wait<dynamic>(
+    <Future<dynamic>>[kpisFuture, branchesFuture],
+  );
   return DashboardData(
     kpis: Map<String, dynamic>.from(results[0] as Map),
     branchSummaries: List<Map<String, dynamic>>.from(results[1] as List),

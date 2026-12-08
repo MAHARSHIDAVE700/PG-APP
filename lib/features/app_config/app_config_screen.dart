@@ -29,7 +29,7 @@ final appConfigOverviewProvider =
       .inFilter('status', ['Open', 'In Progress'])
       .order('due_date');
 
-  final res = await Future.wait([
+  final res = await Future.wait<dynamic>(<Future<dynamic>>[
     ownersFuture,
     settingsFuture,
     kpisFuture,
