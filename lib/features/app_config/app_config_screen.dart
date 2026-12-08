@@ -18,7 +18,7 @@ final appConfigOverviewProvider =
 
   final ownersFuture = client.from('owners').select().order('created_at');
   final settingsFuture = client.from('app_settings').select().eq('id', 1).single();
-  final kpisFuture = client.from('v_dashboard_kpis').single();
+  final kpisFuture = client.from('v_dashboard_kpis').select().single();
   final branchesFuture = client.from('v_branch_dashboard_summary').select();
   final monthKey = AppFormatters.monthKey(DateTime.now());
   final duesFuture =
@@ -84,7 +84,7 @@ class _AppConfigScreenState extends ConsumerState<AppConfigScreen> {
       final branches = List<Map<String, dynamic>>.from(
           await client.from('v_branch_dashboard_summary').select());
       final kpis = Map<String, dynamic>.from(
-          await client.from('v_dashboard_kpis').single());
+          await client.from('v_dashboard_kpis').select().single());
 
       final feesToday = fees.fold<num>(
           0, (s, e) => s + ((e['amount_received'] as num?) ?? 0));

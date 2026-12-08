@@ -22,7 +22,7 @@ final dashboardDataProvider = FutureProvider<DashboardData>((ref) async {
   ref.watch(realtimeSyncTickProvider);
   final client = ref.watch(supabaseClientProvider);
 
-  final kpisFuture = client.from('v_dashboard_kpis').single();
+  final kpisFuture = client.from('v_dashboard_kpis').select().single();
   final branchesFuture = client.from('v_branch_dashboard_summary').select();
 
   final results = await Future.wait([kpisFuture, branchesFuture]);

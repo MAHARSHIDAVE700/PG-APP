@@ -13,7 +13,7 @@ class MoreHubScreen extends ConsumerWidget {
     final showGu = ref.watch(gujaratiLabelsProvider);
     final owner = ref.watch(currentOwnerProvider).valueOrNull;
 
-    final items = <_ModuleTileData>[
+    const items = <_ModuleTileData>[
       _ModuleTileData(
         title: 'Expenses',
         guKey: 'expenses',
