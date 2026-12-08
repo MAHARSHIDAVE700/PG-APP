@@ -53,8 +53,8 @@ jobs:
           CODE=$?
           cat analyze.log
           if [ $CODE -ne 0 ]; then
-            grep -E "error •|warning •" analyze.log | head -n 20 | while IFS= read -r line; do
-              echo "::error::$line"
+            tail -n 25 analyze.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::$line"
             done
             exit $CODE
           fi
