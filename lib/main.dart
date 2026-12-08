@@ -12,7 +12,7 @@ Future<void> main() async {
     url: AppEnv.isConfigured
         ? AppEnv.supabaseUrl
         : 'https://placeholder.supabase.co',
-    anonKey: AppEnv.isConfigured
+    publishableKey: AppEnv.isConfigured
         ? AppEnv.supabaseAnonKey
         : 'placeholder-anon-key',
   );
