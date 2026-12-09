@@ -1,6 +1,6 @@
-# Central PG Management System — Flutter Android App
+# Shree Ram Home PG — Flutter Android App
 
-A multi-owner Android application built with **Flutter**, **Dart**, and **Supabase (PostgreSQL + Auth + Realtime + Storage)**, faithfully reproducing the complete management structure, data columns, validations, and dashboard calculations of `Central_PG_Management_System.xlsx`.
+A multi-owner Android application (`com.centralpg.app`) built with **Flutter**, **Dart**, and **Supabase (PostgreSQL + Auth + Edge Functions + Realtime + Storage)**, faithfully reproducing the complete management structure, data columns, validations, and dashboard calculations of `Central_PG_Management_System.xlsx`.
 
 ## Managed Branches (46 Initial Beds)
 1. **Shri Ram Home PG – 1** (23 beds)
@@ -37,6 +37,8 @@ flutter build apk --release \
   --dart-define=SUPABASE_ANON_KEY=YOUR_ANON_KEY
 ```
 
-### 3. Build & Download APK Automatically on GitHub
-Push updates to `https://github.com/MAHARSHIDAVE700/PG-APP.git` (`main`). The **Build & Publish Android APK** workflow (`.github/workflows/build_apk.yml`) automatically runs `flutter analyze`, `flutter test`, builds `central-pg-manager.apk`, and publishes it to **GitHub Releases**:
+### 3. Build & Download Permanently Signed APK on GitHub
+See [docs/SIGNING_AND_OWNER_SETUP.md](docs/SIGNING_AND_OWNER_SETUP.md) for permanent release keystore setup, GitHub signing secrets, one-time debug-to-release APK migration, and owner verification code rotation.
+
+Push updates to `https://github.com/MAHARSHIDAVE700/PG-APP.git` (`main`). The **Build & Publish Android APK** workflow (`.github/workflows/build_apk.yml`) automatically runs `flutter analyze`, `flutter test`, signs `central-pg-manager.apk` with the permanent release keystore, and publishes it to **GitHub Releases**:
 - Direct download link: `https://github.com/MAHARSHIDAVE700/PG-APP/releases/latest/download/central-pg-manager.apk`
