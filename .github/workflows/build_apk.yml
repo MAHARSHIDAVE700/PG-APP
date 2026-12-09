@@ -86,12 +86,21 @@ jobs:
             echo "::error::Missing required GitHub Actions release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Refusing to fall back to debug signing."
             exit 1
           fi
-          printf '%s' "$KS_B64" | tr -d '\r\n' | base64 -d > android/release-keystore.jks
-          keytool -list -keystore android/release-keystore.jks -alias "$KS_ALIAS" -storepass "$KS_PASS" >/dev/null 2>&1
+          KS_ALIAS_CLEAN=$(printf '%s' "$KS_ALIAS" | tr -d '\r\n' | xargs)
+          KS_PASS_CLEAN=$(printf '%s' "$KS_PASS" | tr -d '\r\n')
+          KEY_PASS_CLEAN=$(printf '%s' "$KEY_PASS" | tr -d '\r\n')
+          if ! printf '%s' "$KS_B64" | tr -d ' \t\r\n' | base64 -d > android/release-keystore.jks 2>/dev/null; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 could not be base64-decoded. Check the pasted secret value."
+            exit 1
+          fi
+          if ! keytool -list -keystore android/release-keystore.jks -alias "$KS_ALIAS_CLEAN" -storepass "$KS_PASS_CLEAN" >/dev/null 2>&1; then
+            echo "::error::Decoded keystore rejected by keytool (verify ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS match your keystore)."
+            exit 1
+          fi
           {
-            printf 'storePassword=%s\n' "$KS_PASS"
-            printf 'keyPassword=%s\n' "$KEY_PASS"
-            printf 'keyAlias=%s\n' "$KS_ALIAS"
+            printf 'storePassword=%s\n' "$KS_PASS_CLEAN"
+            printf 'keyPassword=%s\n' "$KEY_PASS_CLEAN"
+            printf 'keyAlias=%s\n' "$KS_ALIAS_CLEAN"
             printf 'storeFile=../release-keystore.jks\n'
           } > android/key.properties
           echo "Release keystore decoded and verified."
