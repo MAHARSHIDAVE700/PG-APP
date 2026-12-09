@@ -126,8 +126,12 @@ jobs:
             exit $CODE
           fi
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/central-pg-manager.apk
-          echo "=== Verifying Release APK Signing Certificate ==="
+          echo "=== Verifying Release APK Signing Certificate & Package ==="
           keytool -printcert -jarfile build/app/outputs/flutter-apk/central-pg-manager.apk | grep -E "Owner:|Issuer:|SHA256:"
+          AAPT2_BIN=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$AAPT2_BIN" ]; then
+            "$AAPT2_BIN" dump badging build/app/outputs/flutter-apk/central-pg-manager.apk | head -n 2
+          fi
 
       - name: Clean up signing files
         if: always()
