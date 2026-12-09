@@ -56,3 +56,4 @@ Earlier test APKs (`central-pg-manager.apk` before permanent signing) used an ep
 ## 4. Release Build Checklist
 1. Ensure `version: <name>+<code_int>` in `pubspec.yaml` increments `versionCode` for every release.
 2. Push to `main` to build, verify signing certificate (`SHA256: A7:D0:E9:E5:...`), and publish `central-pg-manager.apk` to GitHub Releases.
+3. Missing or invalid signing secrets fail the workflow immediately without falling back to debug signing.
