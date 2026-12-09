@@ -62,7 +62,17 @@ jobs:
           fi
 
       - name: Run tests
-        run: flutter test
+        run: |
+          set +e
+          flutter test > test.log 2>&1
+          CODE=$?
+          cat test.log
+          if [ $CODE -ne 0 ]; then
+            tail -n 30 test.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::$line"
+            done
+            exit $CODE
+          fi
 
       - name: Validate & Decode Release Signing Keystore
         if: github.event_name != 'pull_request'
