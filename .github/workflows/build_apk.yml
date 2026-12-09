@@ -86,16 +86,20 @@ jobs:
             echo "::error::Missing required GitHub Actions release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Refusing to fall back to debug signing."
             exit 1
           fi
-          KS_ALIAS_CLEAN=$(printf '%s' "$KS_ALIAS" | sed 's/^ANDROID_KEY_ALIAS=//' | tr -d '\r\n"' | xargs)
-          KS_PASS_CLEAN=$(printf '%s' "$KS_PASS" | sed 's/^ANDROID_KEYSTORE_PASSWORD=//' | tr -d '\r\n"')
-          KEY_PASS_CLEAN=$(printf '%s' "$KEY_PASS" | sed 's/^ANDROID_KEY_PASSWORD=//' | tr -d '\r\n"')
+          KS_ALIAS_CLEAN=$(printf '%s' "$KS_ALIAS" | sed 's/^ANDROID_KEY_ALIAS=//' | tr -d ' \t\r\n"')
+          KS_PASS_CLEAN=$(printf '%s' "$KS_PASS" | sed 's/^ANDROID_KEYSTORE_PASSWORD=//' | tr -d ' \t\r\n"')
+          KEY_PASS_CLEAN=$(printf '%s' "$KEY_PASS" | sed 's/^ANDROID_KEY_PASSWORD=//' | tr -d ' \t\r\n"')
           KS_B64_CLEAN=$(printf '%s' "$KS_B64" | sed 's/^ANDROID_KEYSTORE_BASE64=//' | tr -d ' \t\r\n"')
           if ! printf '%s' "$KS_B64_CLEAN" | base64 -d > android/release-keystore.jks 2>/dev/null; then
             echo "::error::ANDROID_KEYSTORE_BASE64 could not be base64-decoded (received_length=${#KS_B64_CLEAN}, expected_length=3780). Please paste the exact contents of ANDROID_KEYSTORE_BASE64_ONLY.txt."
             exit 1
           fi
+          if ! keytool -list -keystore android/release-keystore.jks -storepass "$KS_PASS_CLEAN" >/dev/null 2>&1; then
+            echo "::error::Keystore password rejected by keytool (received_length=${#KS_PASS_CLEAN}, expected_length=24). Please copy ANDROID_KEYSTORE_PASSWORD_ONLY.txt."
+            exit 1
+          fi
           if ! keytool -list -keystore android/release-keystore.jks -alias "$KS_ALIAS_CLEAN" -storepass "$KS_PASS_CLEAN" >/dev/null 2>&1; then
-            echo "::error::Decoded keystore rejected by keytool (verify ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS match your keystore)."
+            echo "::error::Key alias '$KS_ALIAS_CLEAN' not found in keystore (expected shreeram_pg_release)."
             exit 1
           fi
           {
