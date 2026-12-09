@@ -3,6 +3,8 @@ name: Build & Publish Android APK
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'version.json'
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -44,6 +46,58 @@ jobs:
               cp -rn /tmp/flutter_tpl/android/app/src/main/res/mipmap-* android/app/src/main/res/
             fi
           fi
+
+      - name: Validate pubspec version & version.json schema
+        id: app_version
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+
+          with open('pubspec.yaml', 'r', encoding='utf-8') as f:
+              pubspec = f.read()
+          m = re.search(r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$', pubspec, re.M)
+          if not m:
+              print('::error::Invalid version format in pubspec.yaml (expected x.y.z+code).')
+              sys.exit(1)
+
+          ver_name, ver_code = m.group(1), int(m.group(2))
+          if ver_code < 1:
+              print('::error::pubspec.yaml versionCode must be >= 1.')
+              sys.exit(1)
+
+          with open('version.json', 'r', encoding='utf-8') as f:
+              vcfg = json.load(f)
+
+          required = [
+              'latest_version',
+              'latest_version_code',
+              'minimum_required_version',
+              'minimum_required_version_code',
+              'apk_download_url',
+              'update_title',
+              'update_message',
+              'force_update',
+          ]
+          missing = [k for k in required if k not in vcfg]
+          if missing:
+              print(f'::error::Missing keys in version.json: {missing}')
+              sys.exit(1)
+
+          if not str(vcfg['apk_download_url']).startswith('https://'):
+              print('::error::version.json apk_download_url must use HTTPS.')
+              sys.exit(1)
+
+          if ver_code < int(vcfg['latest_version_code']):
+              print(f'::error::pubspec.yaml versionCode ({ver_code}) is lower than version.json latest_version_code ({vcfg["latest_version_code"]}). Bump pubspec.yaml version before building.')
+              sys.exit(1)
+
+          gh_out = os.environ.get('GITHUB_OUTPUT')
+          if gh_out:
+              with open(gh_out, 'a', encoding='utf-8') as out:
+                  out.write(f'version_name={ver_name}\n')
+                  out.write(f'version_code={ver_code}\n')
+          print(f'Validated pubspec version {ver_name}+{ver_code}')
+          PY
 
       - name: Install dependencies
         run: flutter pub get
@@ -118,10 +172,12 @@ jobs:
         run: |
           SUPABASE_URL_FINAL="${CFG_URL:-https://tlnyposobolegvswpwgi.supabase.co}"
           SUPABASE_KEY_FINAL="${CFG_KEY:-sb_publishable_pz6FQAZvbhZzPJwOGU8eyQ_mjNN6k53}"
+          VERSION_CONFIG_URL="https://raw.githubusercontent.com/${{ github.repository }}/main/version.json"
           set +e
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL_FINAL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_KEY_FINAL" > build.log 2>&1
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_KEY_FINAL" \
+            --dart-define=APP_VERSION_CONFIG_URL="$VERSION_CONFIG_URL" > build.log 2>&1
           CODE=$?
           cat build.log
           if [ $CODE -ne 0 ]; then
@@ -157,6 +213,51 @@ jobs:
           name: Shree Ram Home PG (Latest APK)
           body: |
             Automated signed release build of Shree Ram Home PG Android APK (`com.centralpg.app`).
+            Version: v${{ steps.app_version.outputs.version_name }} (Build ${{ steps.app_version.outputs.version_code }})
             Download `central-pg-manager.apk` below to install or update in place.
           files: build/app/outputs/flutter-apk/central-pg-manager.apk
           prerelease: false
+
+      - name: Sync version.json after successful release publish
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          VER_NAME: ${{ steps.app_version.outputs.version_name }}
+          VER_CODE: ${{ steps.app_version.outputs.version_code }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+
+          repo = os.environ['GITHUB_REPOSITORY']
+          ver_name = os.environ['VER_NAME']
+          ver_code = int(os.environ['VER_CODE'])
+          expected_url = f'https://github.com/{repo}/releases/download/latest/central-pg-manager.apk'
+
+          with open('version.json', 'r', encoding='utf-8') as f:
+              cfg = json.load(f)
+
+          changed = False
+          if cfg.get('latest_version') != ver_name:
+              cfg['latest_version'] = ver_name
+              changed = True
+          if int(cfg.get('latest_version_code', 0)) != ver_code:
+              cfg['latest_version_code'] = ver_code
+              changed = True
+          if cfg.get('apk_download_url') != expected_url:
+              cfg['apk_download_url'] = expected_url
+              changed = True
+
+          if changed:
+              with open('version.json', 'w', encoding='utf-8') as f:
+                  json.dump(cfg, f, indent=2)
+                  f.write('\n')
+              print(f'Updated version.json to {ver_name}+{ver_code}')
+          else:
+              print('version.json already matches published release.')
+          PY
+          if ! git diff --quiet version.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add version.json
+            git commit -m "ci: sync version.json to v${VER_NAME}+${VER_CODE} [skip ci]"
+            git push
+          fi

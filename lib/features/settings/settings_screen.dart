@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/network/supabase_providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/update/app_update_models.dart';
+import '../../core/update/app_update_provider.dart';
 import '../../core/utils/bilingual_labels.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common_widgets.dart';
@@ -38,6 +40,7 @@ class SettingsScreen extends ConsumerWidget {
     final ownerAsync = ref.watch(currentOwnerProvider);
     final themeMode = ref.watch(themeModeProvider);
     final showGu = ref.watch(gujaratiLabelsProvider);
+    final updateState = ref.watch(appUpdateProvider);
     final branchesAsync = ref.watch(branchesListProvider);
     final seqAsync = ref.watch(idSequencesProvider);
     final logsAsync = ref.watch(activityLogsProvider);
@@ -154,6 +157,53 @@ class SettingsScreen extends ConsumerWidget {
                       ref.read(gujaratiLabelsProvider.notifier).toggle(v),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // App Version & Updates
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.system_update_rounded),
+              title: const Text('App Version & Updates'),
+              subtitle: Text(
+                updateState.installed != null
+                    ? 'Installed: v${updateState.installed!.versionName} (Build ${updateState.installed!.versionCode})'
+                    : 'Check for Shree Ram Home PG updates',
+              ),
+              trailing: FilledButton.tonalIcon(
+                onPressed: updateState.checking
+                    ? null
+                    : () async {
+                        final outcome = await ref
+                            .read(appUpdateProvider.notifier)
+                            .checkManually();
+                        if (!context.mounted) return;
+                        if (outcome.errorMessage != null &&
+                            outcome.availability == UpdateAvailability.upToDate) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(outcome.errorMessage!)),
+                          );
+                        } else if (outcome.availability ==
+                            UpdateAvailability.upToDate) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'App is up to date (v${outcome.installed.versionName}, Build ${outcome.installed.versionCode}).',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                icon: updateState.checking
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Check Updates'),
+              ),
             ),
           ),
           const SizedBox(height: 14),

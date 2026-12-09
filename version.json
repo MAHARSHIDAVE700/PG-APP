@@ -1,0 +1,10 @@
+{
+  "latest_version": "1.1.0",
+  "latest_version_code": 3,
+  "minimum_required_version": "1.1.0",
+  "minimum_required_version_code": 3,
+  "apk_download_url": "https://github.com/MAHARSHIDAVE700/PG-APP/releases/download/latest/central-pg-manager.apk",
+  "update_title": "App Update Available",
+  "update_message": "A new version of Shree Ram Home PG is available with performance and security improvements.",
+  "force_update": false
+}

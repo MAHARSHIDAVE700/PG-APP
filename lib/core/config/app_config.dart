@@ -7,6 +7,11 @@ class AppEnv {
     'SUPABASE_ANON_KEY',
     defaultValue: '',
   );
+  static const String versionConfigUrl = String.fromEnvironment(
+    'APP_VERSION_CONFIG_URL',
+    defaultValue:
+        'https://raw.githubusercontent.com/MAHARSHIDAVE700/PG-APP/main/version.json',
+  );
 
   static bool get isConfigured =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;

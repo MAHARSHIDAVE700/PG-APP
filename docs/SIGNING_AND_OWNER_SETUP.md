@@ -55,5 +55,21 @@ Earlier test APKs (`central-pg-manager.apk` before permanent signing) used an ep
 
 ## 4. Release Build Checklist
 1. Ensure `version: <name>+<code_int>` in `pubspec.yaml` increments `versionCode` for every release.
-2. Push to `main` to build, verify signing certificate (`SHA256: A7:D0:E9:E5:...`), and publish `central-pg-manager.apk` to GitHub Releases.
+2. Push to `main` to build, verify signing certificate (`SHA256: A7:D0:E9:E5:...`), publish `central-pg-manager.apk` to GitHub Releases, and keep `version.json` synced.
 3. Missing or invalid signing secrets fail the workflow immediately without falling back to debug signing.
+
+---
+
+## 5. Smart App Update Management (`version.json`)
+- **Remote URL:** `https://raw.githubusercontent.com/MAHARSHIDAVE700/PG-APP/main/version.json`
+- **APK Asset URL:** `https://github.com/MAHARSHIDAVE700/PG-APP/releases/download/latest/central-pg-manager.apk`
+- **How to push an Optional Update (e.g., `1.2.0+4`):**
+  1. Bump `pubspec.yaml` to `version: 1.2.0+4`.
+  2. Set `latest_version: "1.2.0"`, `latest_version_code: 4`, keep `minimum_required_version_code: 3` (or lower), and set `force_update: false` in `version.json`.
+  3. Push to `main`. Owners see **Update Now** and **Later**.
+- **How to push or enforce a Mandatory Update (e.g., `2.0.0+5`):**
+  1. Bump `pubspec.yaml` to `version: 2.0.0+5`.
+  2. Set `latest_version: "2.0.0"`, `latest_version_code: 5`, `minimum_required_version: "2.0.0"`, `minimum_required_version_code: 5`, and `force_update: true` in `version.json`.
+  3. Push to `main`. Owners below `versionCode 5` see the blocking **Mandatory Update Screen** until the signed update completes.
+- **Toggling Mandatory Requirement Without Rebuilding:** Edit `version.json` directly on GitHub (`minimum_required_version` / `minimum_required_version_code` / `force_update` / `update_message`). Note that editing `version.json` alone skips rebuilding the APK via `paths-ignore`.
+- **Android Permissions:** Uses `REQUEST_INSTALL_PACKAGES` and private `FileProvider` (`com.centralpg.app.update.fileprovider`) over HTTPS-only GitHub URLs with native signing certificate verification before launching the system package installer.
