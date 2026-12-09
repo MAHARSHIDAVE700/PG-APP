@@ -21,6 +21,7 @@ class AppUpdateState {
   final bool fromCache;
   final DateTime? lastCheckedAt;
   final bool awaitingPermissionReturn;
+  final bool isSavingDismissal;
 
   const AppUpdateState({
     this.checking = false,
@@ -38,6 +39,7 @@ class AppUpdateState {
     this.fromCache = false,
     this.lastCheckedAt,
     this.awaitingPermissionReturn = false,
+    this.isSavingDismissal = false,
   });
 
   bool get isBusy =>
@@ -66,6 +68,7 @@ class AppUpdateState {
     bool? fromCache,
     DateTime? lastCheckedAt,
     bool? awaitingPermissionReturn,
+    bool? isSavingDismissal,
   }) {
     return AppUpdateState(
       checking: checking ?? this.checking,
@@ -90,12 +93,18 @@ class AppUpdateState {
       lastCheckedAt: lastCheckedAt ?? this.lastCheckedAt,
       awaitingPermissionReturn:
           awaitingPermissionReturn ?? this.awaitingPermissionReturn,
+      isSavingDismissal: isSavingDismissal ?? this.isSavingDismissal,
     );
   }
 }
 
 final appUpdateServiceProvider = Provider<AppUpdateService>((ref) {
   return const AppUpdateService(versionConfigUrl: AppEnv.versionConfigUrl);
+});
+
+final installedAppVersionProvider =
+    FutureProvider<InstalledAppVersion>((ref) async {
+  return ref.watch(appUpdateServiceProvider).getInstalledVersion();
 });
 
 final appUpdateProvider =
@@ -107,6 +116,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
   final AppUpdateService _service;
   bool _hasCheckedStartup = false;
   bool _downloadCancelled = false;
+  Future<void>? _pendingDismissal;
 
   static const Duration _resumeRecheckInterval = Duration(hours: 6);
 
@@ -123,6 +133,11 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
   }
 
   Future<UpdateCheckOutcome> _runCheck({required bool manual}) async {
+    final pending = _pendingDismissal;
+    if (pending != null) {
+      await pending;
+    }
+
     state = state.copyWith(
       checking: true,
       clearErrorMessage: true,
@@ -144,18 +159,39 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
     return outcome;
   }
 
-  Future<void> dismissOptional() async {
+  Future<void> dismissOptional() {
+    final existing = _pendingDismissal;
+    if (existing != null) return existing;
+
     final code = state.config?.latestVersionCode;
-    if (code != null) {
-      await _service.dismissOptionalUpdate(code);
-    }
+    // Close the optional dialog immediately while persisting durably.
     state = state.copyWith(
       showOptionalPrompt: false,
+      isSavingDismissal: code != null,
       downloadPhase: UpdateDownloadPhase.idle,
       clearDownloadProgress: true,
       clearErrorMessage: true,
       clearStatusMessage: true,
     );
+
+    if (code == null) {
+      return Future<void>.value();
+    }
+
+    final future = _persistDismissal(code);
+    _pendingDismissal = future;
+    return future;
+  }
+
+  Future<void> _persistDismissal(int code) async {
+    try {
+      await _service.dismissOptionalUpdate(code);
+    } finally {
+      _pendingDismissal = null;
+      if (mounted) {
+        state = state.copyWith(isSavingDismissal: false);
+      }
+    }
   }
 
   void cancelDownload() {
@@ -282,6 +318,11 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
   }
 
   Future<void> onAppResumed() async {
+    final pending = _pendingDismissal;
+    if (pending != null) {
+      await pending;
+    }
+
     final installed = await _service.getInstalledVersion();
     final config = state.config;
 

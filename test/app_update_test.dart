@@ -1,12 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'package:central_pg_management/core/network/supabase_providers.dart';
 import 'package:central_pg_management/core/update/app_update_gate.dart';
 import 'package:central_pg_management/core/update/app_update_models.dart';
 import 'package:central_pg_management/core/update/app_update_provider.dart';
 import 'package:central_pg_management/core/update/app_update_service.dart';
+import 'package:central_pg_management/features/settings/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class _FakePackageInfoReader implements PackageInfoReader {
   InstalledAppVersion current;
@@ -627,4 +632,319 @@ void main() {
       expect(find.text('Main Dashboard Content'), findsOneWidget);
     });
   });
+
+  group('Durable optional dismissal persistence & simulated app restart', () {
+    late Directory supportDir;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      supportDir = await Directory.systemTemp.createTemp('pg_support_dir_');
+    });
+
+    tearDown(() async {
+      if (await supportDir.exists()) {
+        await supportDir.delete(recursive: true);
+      }
+    });
+
+    test(
+        'stores version code & timestamp as one atomic record with 24h cooldown and recovery',
+        () async {
+      final store = SharedPreferencesUpdateStore(
+        supportDirProvider: () async => supportDir,
+      );
+      final t0 = DateTime.utc(2026, 12, 9, 10, 0, 0);
+
+      await store.markOptionalPromptDismissed(4, now: t0);
+
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('app_update_optional_dismissal_v1');
+      expect(raw, isNotNull);
+      final decoded = jsonDecode(raw!) as Map<String, dynamic>;
+      expect(decoded['version_code'], 4);
+      expect(decoded['dismissed_at_ms'], t0.millisecondsSinceEpoch);
+
+      final durableFile =
+          File('${supportDir.path}${Platform.pathSeparator}app_update_dismissal_v1.json');
+      expect(durableFile.existsSync(), isTrue);
+
+      // Same version within 24h -> suppressed
+      expect(
+        await store.shouldSuppressOptionalPrompt(
+          4,
+          now: t0.add(const Duration(hours: 23)),
+        ),
+        isTrue,
+      );
+
+      // Same version after 24h -> re-prompts
+      expect(
+        await store.shouldSuppressOptionalPrompt(
+          4,
+          now: t0.add(const Duration(hours: 24, minutes: 1)),
+        ),
+        isFalse,
+      );
+
+      // Higher version code -> re-prompts immediately even within 24h
+      expect(
+        await store.shouldSuppressOptionalPrompt(
+          5,
+          now: t0.add(const Duration(minutes: 5)),
+        ),
+        isFalse,
+      );
+
+      // Simulate SharedPreferences XML loss while durable file remains flushed
+      SharedPreferences.setMockInitialValues({});
+      expect(
+        await store.shouldSuppressOptionalPrompt(
+          4,
+          now: t0.add(const Duration(minutes: 10)),
+        ),
+        isTrue,
+      );
+
+      // Verify incomplete legacy 2-key entry without timestamp never suppresses falsely
+      await store.clearOptionalDismissal();
+      SharedPreferences.setMockInitialValues({
+        'app_update_dismissed_version_code': 4,
+      });
+      expect(await store.shouldSuppressOptionalPrompt(4, now: t0), isFalse);
+    });
+
+    testWidgets(
+        'Later closes dialog immediately, persists across simulated restart, and allows manual re-check',
+        (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final writeGate = Completer<void>();
+      var latestCode = 4;
+      var latestName = '1.1.1';
+
+      final delayedStore = _DelayedRealPrefsStore(
+        supportDirProvider: () async => supportDir,
+        delayFuture: writeGate.future,
+      );
+
+      final service1 = AppUpdateService(
+        versionConfigUrl: validConfigUrl,
+        packageInfoReader: _FakePackageInfoReader(const InstalledAppVersion(
+          versionName: '1.1.0',
+          versionCode: 3,
+          packageName: 'com.centralpg.app',
+        )),
+        versionFetcher: _FakeVersionFetcher(
+          (_) async => _makeConfig(
+            latestVersion: latestName,
+            latestVersionCode: latestCode,
+            minVersion: '1.1.0',
+            minVersionCode: 3,
+            title: 'Optional Release $latestName',
+          ),
+        ),
+        preferencesStore: delayedStore,
+        tempDirProvider: () async => supportDir,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('session_1'),
+          overrides: [appUpdateServiceProvider.overrideWithValue(service1)],
+          child: const MaterialApp(
+            home: AppUpdateGate(
+              child: Scaffold(body: Text('Dashboard Session 1')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Optional Release 1.1.1'), findsOneWidget);
+
+      // Tap Later while disk write is still in progress:
+      await tester.tap(find.text('Later'));
+      await tester.pump();
+
+      // Dialog must close immediately, before persistence completes:
+      expect(find.text('Optional Release 1.1.1'), findsNothing);
+      expect(find.text('Dashboard Session 1'), findsOneWidget);
+
+      // Attempting Android Back during in-progress save must be intercepted cleanly:
+      final handledBackDuringSave = await tester.binding.handlePopRoute();
+      expect(handledBackDuringSave, isTrue);
+      expect(find.text('Dashboard Session 1'), findsOneWidget);
+
+      // Finish saving before restarting app:
+      writeGate.complete();
+      await tester.pumpAndSettle();
+
+      // Simulate full app close & reopen with fresh ProviderScope + SharedPreferencesUpdateStore:
+      final realStoreSession2 = SharedPreferencesUpdateStore(
+        supportDirProvider: () async => supportDir,
+      );
+      final service2 = AppUpdateService(
+        versionConfigUrl: validConfigUrl,
+        packageInfoReader: _FakePackageInfoReader(const InstalledAppVersion(
+          versionName: '1.1.0',
+          versionCode: 3,
+          packageName: 'com.centralpg.app',
+        )),
+        versionFetcher: _FakeVersionFetcher(
+          (_) async => _makeConfig(
+            latestVersion: latestName,
+            latestVersionCode: latestCode,
+            minVersion: '1.1.0',
+            minVersionCode: 3,
+            title: 'Optional Release $latestName',
+          ),
+        ),
+        preferencesStore: realStoreSession2,
+        tempDirProvider: () async => supportDir,
+      );
+
+      late AppUpdateController controller2;
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('session_2'),
+          overrides: [appUpdateServiceProvider.overrideWithValue(service2)],
+          child: MaterialApp(
+            home: Consumer(
+              builder: (context, ref, _) {
+                controller2 = ref.read(appUpdateProvider.notifier);
+                return const AppUpdateGate(
+                  child: Scaffold(body: Text('Dashboard Session 2')),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Suppressed on reopen for same latest_version_code (4):
+      expect(find.text('Optional Release 1.1.1'), findsNothing);
+      expect(find.text('Dashboard Session 2'), findsOneWidget);
+
+      // Manual check bypasses cooldown:
+      await controller2.checkManually();
+      await tester.pumpAndSettle();
+      expect(find.text('Optional Release 1.1.1'), findsOneWidget);
+
+      // Back button dismisses optional dialog cleanly without popping route:
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Optional Release 1.1.1'), findsNothing);
+      expect(find.text('Dashboard Session 2'), findsOneWidget);
+
+      // Higher latest_version_code (5) shows new optional update on next restart:
+      latestCode = 5;
+      latestName = '1.1.2';
+      final service3 = AppUpdateService(
+        versionConfigUrl: validConfigUrl,
+        packageInfoReader: _FakePackageInfoReader(const InstalledAppVersion(
+          versionName: '1.1.0',
+          versionCode: 3,
+          packageName: 'com.centralpg.app',
+        )),
+        versionFetcher: _FakeVersionFetcher(
+          (_) async => _makeConfig(
+            latestVersion: latestName,
+            latestVersionCode: latestCode,
+            minVersion: '1.1.0',
+            minVersionCode: 3,
+            title: 'Optional Release $latestName',
+          ),
+        ),
+        preferencesStore: SharedPreferencesUpdateStore(
+          supportDirProvider: () async => supportDir,
+        ),
+        tempDirProvider: () async => supportDir,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('session_3'),
+          overrides: [appUpdateServiceProvider.overrideWithValue(service3)],
+          child: const MaterialApp(
+            home: AppUpdateGate(
+              child: Scaffold(body: Text('Dashboard Session 3')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Optional Release 1.1.2'), findsOneWidget);
+    });
+
+    testWidgets(
+        'Settings screen displays installed version and build number accurately',
+        (tester) async {
+      final mockClient = SupabaseClient(
+        'https://example.supabase.co',
+        'sb_publishable_test_key',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      final service = AppUpdateService(
+        versionConfigUrl: validConfigUrl,
+        packageInfoReader: _FakePackageInfoReader(const InstalledAppVersion(
+          versionName: '1.1.0',
+          versionCode: 3,
+          packageName: 'com.centralpg.app',
+        )),
+        versionFetcher: _FakeVersionFetcher(
+          (_) async => _makeConfig(
+            latestVersion: '1.1.0',
+            latestVersionCode: 3,
+            minVersion: '1.1.0',
+            minVersionCode: 3,
+          ),
+        ),
+        preferencesStore: _FakePrefsStore(),
+        tempDirProvider: () async => supportDir,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            supabaseClientProvider.overrideWithValue(mockClient),
+            appUpdateServiceProvider.overrideWithValue(service),
+            currentOwnerProvider.overrideWith((_) async => null),
+            branchesListProvider.overrideWith((_) async => const []),
+            idSequencesProvider.overrideWith((_) async => const []),
+            activityLogsProvider.overrideWith((_) async => const []),
+          ],
+          child: const MaterialApp(
+            home: SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('App Version & Updates'), findsOneWidget);
+      expect(find.text('Installed: v1.1.0 (Build 3)'), findsOneWidget);
+      expect(find.text('Check Updates'), findsOneWidget);
+    });
+  });
+}
+
+class _DelayedRealPrefsStore extends SharedPreferencesUpdateStore {
+  final Future<void> delayFuture;
+
+  const _DelayedRealPrefsStore({
+    required super.supportDirProvider,
+    required this.delayFuture,
+  });
+
+  @override
+  Future<void> markOptionalPromptDismissed(
+    int latestVersionCode, {
+    DateTime? now,
+  }) async {
+    await delayFuture;
+    await super.markOptionalPromptDismissed(latestVersionCode, now: now);
+  }
 }
