@@ -41,7 +41,7 @@ class ExportService {
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Text(
-              'CENTRAL PG MANAGEMENT SYSTEM',
+              'SHREE RAM HOME PG',
               style: pw.TextStyle(
                 fontSize: 16,
                 fontWeight: pw.FontWeight.bold,
@@ -157,7 +157,7 @@ class ExportService {
         margin: const pw.EdgeInsets.all(24),
         build: (context) => [
           pw.Text(
-            'Central PG - Expense Register (${AppFormatters.monthDisplay(monthKey)})',
+            'Shree Ram Home PG - Expense Register (${AppFormatters.monthDisplay(monthKey)})',
             style: pw.TextStyle(
               fontSize: 16,
               fontWeight: pw.FontWeight.bold,
@@ -226,7 +226,7 @@ class ExportService {
         margin: const pw.EdgeInsets.all(24),
         build: (context) => [
           pw.Text(
-            'Central PG - Financial Summary (${AppFormatters.monthDisplay(monthKey)})',
+            'Shree Ram Home PG - Financial Summary (${AppFormatters.monthDisplay(monthKey)})',
             style: pw.TextStyle(
               fontSize: 16,
               fontWeight: pw.FontWeight.bold,
@@ -333,7 +333,7 @@ class ExportService {
         margin: const pw.EdgeInsets.all(24),
         build: (context) => [
           pw.Text(
-            'Central PG Daily Report - ${AppFormatters.date(reportDate)}',
+            'Shree Ram Home PG Daily Report - ${AppFormatters.date(reportDate)}',
             style: pw.TextStyle(
               fontSize: 16,
               fontWeight: pw.FontWeight.bold,

@@ -13,7 +13,7 @@ class AppEnv {
 }
 
 class ExcelConstants {
-  static const String appTitle = 'Central PG Management System';
+  static const String appTitle = 'Shree Ram Home PG';
   static const String storageBucket = 'pg-documents';
 
   // Exact branch names from Central_PG_Management_System.xlsx (PG શાખાઓ)

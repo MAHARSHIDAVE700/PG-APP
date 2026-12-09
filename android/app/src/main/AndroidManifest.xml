@@ -16,7 +16,7 @@
     </queries>
 
     <application
-        android:label="Central PG Manager"
+        android:label="Shree Ram Home PG"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

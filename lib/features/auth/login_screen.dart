@@ -179,14 +179,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     child: Column(
                       children: [
-                        Icon(
-                          Icons.apartment_rounded,
-                          size: 52,
-                          color: theme.colorScheme.primary,
+                        ClipOval(
+                          child: Image.asset(
+                            'assets/images/app_logo.png',
+                            width: 92,
+                            height: 92,
+                            fit: BoxFit.cover,
+                          ),
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'Central PG Management',
+                          'Shree Ram Home PG',
                           textAlign: TextAlign.center,
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w800,
