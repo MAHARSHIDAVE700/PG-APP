@@ -33,14 +33,16 @@ jobs:
 
       - name: Ensure Android Gradle wrapper & launcher icons
         run: |
-          if [ ! -f android/gradlew ] || [ ! -d android/app/src/main/res/mipmap-hdpi ]; then
+          if [ ! -f android/gradlew ] || [ ! -f android/app/src/main/res/mipmap-hdpi/ic_launcher.png ]; then
             flutter create --platforms=android --org com.centralpg --project-name central_pg_management /tmp/flutter_tpl
             cp -n /tmp/flutter_tpl/android/gradlew android/
             cp -n /tmp/flutter_tpl/android/gradlew.bat android/
             chmod +x android/gradlew
             mkdir -p android/gradle/wrapper
             cp -n /tmp/flutter_tpl/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/ 2>/dev/null || true
-            cp -rn /tmp/flutter_tpl/android/app/src/main/res/mipmap-* android/app/src/main/res/
+            if [ ! -f android/app/src/main/res/mipmap-hdpi/ic_launcher.png ]; then
+              cp -rn /tmp/flutter_tpl/android/app/src/main/res/mipmap-* android/app/src/main/res/
+            fi
           fi
 
       - name: Install dependencies
@@ -69,9 +71,18 @@ jobs:
         run: |
           SUPABASE_URL_FINAL="${CFG_URL:-https://tlnyposobolegvswpwgi.supabase.co}"
           SUPABASE_KEY_FINAL="${CFG_KEY:-sb_publishable_pz6FQAZvbhZzPJwOGU8eyQ_mjNN6k53}"
+          set +e
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL_FINAL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_KEY_FINAL"
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_KEY_FINAL" > build.log 2>&1
+          CODE=$?
+          cat build.log
+          if [ $CODE -ne 0 ]; then
+            tail -n 30 build.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::$line"
+            done
+            exit $CODE
+          fi
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/central-pg-manager.apk
 
       - name: Upload APK artifact
