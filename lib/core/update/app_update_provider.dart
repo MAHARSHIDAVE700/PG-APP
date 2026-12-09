@@ -244,6 +244,7 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
       if (!launch.started) {
         state = state.copyWith(
           downloadPhase: UpdateDownloadPhase.failed,
+          clearStatusMessage: true,
           errorMessage: launch.reason ?? 'Could not open Android installer.',
         );
         return;
@@ -260,13 +261,16 @@ class AppUpdateController extends StateNotifier<AppUpdateState> {
         downloadPhase: _downloadCancelled
             ? UpdateDownloadPhase.cancelled
             : UpdateDownloadPhase.failed,
+        clearErrorMessage: _downloadCancelled,
         errorMessage: _downloadCancelled ? null : e.message,
+        clearStatusMessage: !_downloadCancelled,
         statusMessage: _downloadCancelled ? 'Download cancelled.' : null,
       );
     } catch (e) {
       if (!mounted) return;
       state = state.copyWith(
         downloadPhase: UpdateDownloadPhase.failed,
+        clearStatusMessage: true,
         errorMessage: 'Update failed: $e',
       );
     }

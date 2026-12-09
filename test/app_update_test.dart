@@ -464,6 +464,10 @@ void main() {
     testWidgets(
         '3, 7 & 8. Mandatory update blocks app, shows progress, retries on failure, and handles cancellation',
         (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
       final prefs = _FakePrefsStore();
       final installer = _FakeInstallerPlatform();
       final progressCompleter = Completer<void>();
@@ -543,12 +547,14 @@ void main() {
       expect(find.text('Protected Dashboard').hitTestable(), findsNothing);
 
       // Attempt 1 fails -> Retry Download appears
+      await tester.ensureVisible(find.text('Update Now'));
       await tester.tap(find.text('Update Now'));
       await tester.pumpAndSettle();
       expect(find.text('Connection timed out'), findsOneWidget);
       expect(find.text('Retry Download'), findsOneWidget);
 
       // Attempt 2 -> shows 50% progress, then completes and launches installer
+      await tester.ensureVisible(find.text('Retry Download'));
       await tester.tap(find.text('Retry Download'));
       await tester.pump();
       expect(find.textContaining('50%'), findsOneWidget);
@@ -570,6 +576,10 @@ void main() {
     testWidgets(
         '2. Optional update dialog renders Update Now and Later, and Later unlocks app',
         (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
       final service = AppUpdateService(
         versionConfigUrl: validConfigUrl,
         packageInfoReader: _FakePackageInfoReader(const InstalledAppVersion(
