@@ -15,27 +15,26 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _inviteCodeController = TextEditingController();
   final _nameController = TextEditingController();
-  final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  final _verificationCodeController = TextEditingController();
 
   bool _isSignUp = false;
   bool _obscurePassword = true;
+  bool _obscureCode = true;
   bool _loading = false;
   String? _errorText;
   String? _infoText;
 
   @override
   void dispose() {
-    _inviteCodeController.dispose();
     _nameController.dispose();
-    _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _verificationCodeController.dispose();
     super.dispose();
   }
 
@@ -48,7 +47,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     if (_isSignUp) {
-      await _signUpWithManagementCode();
+      await _signUpWithVerificationCode();
     } else {
       await _signIn();
     }
@@ -76,7 +75,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (ownerRow == null || ownerRow['is_active'] != true) {
         await client.auth.signOut();
         throw Exception(
-          'This account is not an active authorized PG owner.',
+          'This account is not an active verified PG owner.',
         );
       }
 
@@ -92,60 +91,54 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  Future<void> _signUpWithManagementCode() async {
+  Future<void> _signUpWithVerificationCode() async {
     try {
       final client = ref.read(supabaseClientProvider);
-      final inviteCode = _inviteCodeController.text.trim().toUpperCase();
       final fullName = _nameController.text.trim();
-      final phone = _phoneController.text.trim();
       final email = _emailController.text.trim().toLowerCase();
       final password = _passwordController.text;
+      final confirmPassword = _confirmPasswordController.text;
+      final verificationCode = _verificationCodeController.text.trim();
 
-      // Step 1: Verify management invite code on server BEFORE calling auth.signUp
-      final isValidCode = await client.rpc(
-        'rpc_verify_owner_invite_code',
-        params: {'p_invite_code': inviteCode},
-      );
-      if (isValidCode != true) {
-        throw Exception(
-          'Invalid or already-used management verification code (or all 3 owner slots are full).',
-        );
-      }
-
-      // Step 2: Create Supabase Auth user
-      final authRes = await client.auth.signUp(
-        email: email,
-        password: password,
-        data: {'full_name': fullName},
-      );
-      final user = authRes.user;
-      if (user == null) {
-        throw Exception('Sign up failed. Please try again.');
-      }
-
-      // Step 3: Atomically claim invite code & register owner profile
-      await client.rpc(
-        'rpc_claim_owner_invite',
-        params: {
-          'p_invite_code': inviteCode,
-          'p_user_id': user.id,
-          'p_full_name': fullName,
-          'p_email': email,
-          'p_phone': phone.isEmpty ? null : phone,
+      final res = await client.functions.invoke(
+        'register-owner',
+        body: {
+          'full_name': fullName,
+          'email': email,
+          'password': password,
+          'confirm_password': confirmPassword,
+          'verification_code': verificationCode,
         },
       );
 
-      if (authRes.session != null) {
+      final data = res.data is Map
+          ? Map<String, dynamic>.from(res.data as Map)
+          : <String, dynamic>{};
+
+      if (data['status'] == 'signed_in' &&
+          data['refresh_token'] is String &&
+          (data['refresh_token'] as String).isNotEmpty) {
+        await client.auth.setSession(data['refresh_token'] as String);
         ref.invalidate(currentOwnerProvider);
       } else {
         setState(() {
           _isSignUp = false;
           _passwordController.clear();
           _confirmPasswordController.clear();
-          _infoText =
-              'Owner account verified & created! Check your email to confirm, then Sign In.';
+          _verificationCodeController.clear();
+          _infoText = (data['message'] as String?) ??
+              'Owner account created! Please verify your email if required, then sign in.';
         });
       }
+    } on FunctionException catch (e) {
+      final details = e.details;
+      String msg = 'Owner verification failed.';
+      if (details is Map && details['error'] != null) {
+        msg = details['error'].toString();
+      } else if (e.reasonPhrase != null && e.reasonPhrase!.isNotEmpty) {
+        msg = e.reasonPhrase!;
+      }
+      setState(() => _errorText = msg);
     } on AuthException catch (e) {
       setState(() => _errorText = e.message);
     } catch (e) {
@@ -257,7 +250,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             const SizedBox(height: 14),
                             Text(
                               _isSignUp
-                                  ? 'Management Owner Registration'
+                                  ? 'Owner Registration'
                                   : 'Owner Sign In',
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
@@ -266,7 +259,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             const SizedBox(height: 4),
                             Text(
                               _isSignUp
-                                  ? 'Requires a unique one-time Management Verification Code (max 3 owners).'
+                                  ? 'Private PG registration. Enter the management verification code to create an owner account.'
                                   : 'Sign in with your authorized PG owner email and password.',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
@@ -275,45 +268,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             const SizedBox(height: 16),
                             if (_isSignUp) ...[
                               TextFormField(
-                                controller: _inviteCodeController,
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                                textInputAction: TextInputAction.next,
-                                decoration: const InputDecoration(
-                                  labelText: 'Management Verification Code',
-                                  hintText: 'e.g. PGM-XXXX-XXXX',
-                                  prefixIcon: Icon(Icons.vpn_key_outlined),
-                                ),
-                                validator: (v) => AppValidators.requiredField(
-                                    v, 'Management Verification Code'),
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
                                 controller: _nameController,
                                 textCapitalization: TextCapitalization.words,
                                 textInputAction: TextInputAction.next,
                                 decoration: const InputDecoration(
-                                  labelText: 'Owner Full Name',
+                                  labelText: 'Full Name',
                                   prefixIcon: Icon(Icons.person_outline),
                                 ),
                                 validator: (v) =>
                                     AppValidators.requiredField(v, 'Full Name'),
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _phoneController,
-                                keyboardType: TextInputType.phone,
-                                textInputAction: TextInputAction.next,
-                                decoration: const InputDecoration(
-                                  labelText: 'Mobile Number (Optional)',
-                                  prefixIcon: Icon(Icons.phone_outlined),
-                                ),
-                                validator: (v) {
-                                  if (v == null || v.trim().isEmpty) {
-                                    return null;
-                                  }
-                                  return AppValidators.mobileNumber(v);
-                                },
                               ),
                               const SizedBox(height: 12),
                             ],
@@ -322,7 +285,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
-                                labelText: 'Owner Email',
+                                labelText: 'Email Address',
                                 prefixIcon: Icon(Icons.email_outlined),
                               ),
                               validator: (v) {
@@ -370,8 +333,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               TextFormField(
                                 controller: _confirmPasswordController,
                                 obscureText: _obscurePassword,
-                                textInputAction: TextInputAction.done,
-                                onFieldSubmitted: (_) => _submit(),
+                                textInputAction: TextInputAction.next,
                                 decoration: const InputDecoration(
                                   labelText: 'Confirm Password',
                                   prefixIcon: Icon(Icons.lock_reset_outlined),
@@ -382,6 +344,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   }
                                   return null;
                                 },
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _verificationCodeController,
+                                obscureText: _obscureCode,
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) => _submit(),
+                                decoration: InputDecoration(
+                                  labelText: 'Owner Verification Code',
+                                  prefixIcon: const Icon(Icons.vpn_key_outlined),
+                                  suffixIcon: IconButton(
+                                    icon: Icon(_obscureCode
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined),
+                                    onPressed: () => setState(
+                                        () => _obscureCode = !_obscureCode),
+                                  ),
+                                ),
+                                validator: (v) => AppValidators.requiredField(
+                                    v, 'Owner Verification Code'),
                               ),
                             ],
                             if (_infoText != null) ...[
@@ -439,10 +421,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       : Icons.login_rounded),
                               label: Text(_loading
                                   ? (_isSignUp
-                                      ? 'Verifying & Creating...'
+                                      ? 'Verifying & Registering...'
                                       : 'Signing in...')
                                   : (_isSignUp
-                                      ? 'Verify Code & Create Account'
+                                      ? 'Verify Code & Register'
                                       : 'Sign In to Dashboard')),
                             ),
                           ],

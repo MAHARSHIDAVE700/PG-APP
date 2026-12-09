@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id "com.android.application"
     id "kotlin-android"
     id "dev.flutter.flutter-gradle-plugin"
+}
+
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
 android {
@@ -26,11 +34,51 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        release {
+            def storeFileProp = keystoreProperties.getProperty("storeFile")
+            def storePasswordProp = keystoreProperties.getProperty("storePassword")
+            def keyAliasProp = keystoreProperties.getProperty("keyAlias")
+            def keyPasswordProp = keystoreProperties.getProperty("keyPassword")
+            if (storeFileProp && storePasswordProp && keyAliasProp && keyPasswordProp) {
+                storeFile = file(storeFileProp)
+                storePassword = storePasswordProp
+                keyAlias = keyAliasProp
+                keyPassword = keyPasswordProp
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.debug
+            signingConfig = signingConfigs.release
             minifyEnabled false
             shrinkResources false
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    def isReleaseTask = taskGraph.allTasks.any {
+        it.name.toLowerCase().contains("release")
+    }
+    if (isReleaseTask) {
+        if (!keystorePropertiesFile.exists()) {
+            throw new GradleException(
+                "Missing android/key.properties. Release builds require the permanent release keystore and never fall back to debug signing."
+            )
+        }
+        def requiredKeys = ["storeFile", "storePassword", "keyAlias", "keyPassword"]
+        requiredKeys.each { k ->
+            if (!keystoreProperties.getProperty(k)?.trim()) {
+                throw new GradleException("Missing '$k' in android/key.properties.")
+            }
+        }
+        def ksFile = file(keystoreProperties.getProperty("storeFile"))
+        if (!ksFile.exists()) {
+            throw new GradleException(
+                "Release keystore file not found at ${ksFile.absolutePath}. Refusing to fall back to debug signing."
+            )
         }
     }
 }

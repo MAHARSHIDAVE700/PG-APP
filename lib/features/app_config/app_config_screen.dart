@@ -330,10 +330,9 @@ class _AppConfigScreenState extends ConsumerState<AppConfigScreen> {
                         ok: AppEnv.isConfigured,
                       ),
                       _CheckItem(
-                        'Authorized 3-Owner Accounts',
-                        '${owners.where((o) => o['is_active'] == true).length} / 3 active owner accounts registered',
-                        ok: owners.where((o) => o['is_active'] == true).length ==
-                            3,
+                        'Authorized Owner Accounts',
+                        '${owners.where((o) => o['is_active'] == true).length} active owner account(s) with equal access',
+                        ok: owners.any((o) => o['is_active'] == true),
                       ),
                     ],
                   ),

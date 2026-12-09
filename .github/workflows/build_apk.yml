@@ -64,7 +64,30 @@ jobs:
       - name: Run tests
         run: flutter test
 
-      - name: Build Release Android APK
+      - name: Validate & Decode Release Signing Keystore
+        if: github.event_name != 'pull_request'
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KS_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Missing required GitHub Actions release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Refusing to fall back to debug signing."
+            exit 1
+          fi
+          printf '%s' "$KS_B64" | tr -d '\r\n' | base64 -d > android/release-keystore.jks
+          keytool -list -keystore android/release-keystore.jks -alias "$KS_ALIAS" -storepass "$KS_PASS" >/dev/null 2>&1
+          {
+            printf 'storePassword=%s\n' "$KS_PASS"
+            printf 'keyPassword=%s\n' "$KEY_PASS"
+            printf 'keyAlias=%s\n' "$KS_ALIAS"
+            printf 'storeFile=../release-keystore.jks\n'
+          } > android/key.properties
+          echo "Release keystore decoded and verified."
+
+      - name: Build & Verify Release Android APK
+        if: github.event_name != 'pull_request'
         env:
           CFG_URL: ${{ secrets.SUPABASE_URL }}
           CFG_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -84,8 +107,15 @@ jobs:
             exit $CODE
           fi
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/central-pg-manager.apk
+          echo "=== Verifying Release APK Signing Certificate ==="
+          keytool -printcert -jarfile build/app/outputs/flutter-apk/central-pg-manager.apk | grep -E "Owner:|Issuer:|SHA256:"
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -f android/release-keystore.jks android/key.properties
 
       - name: Upload APK artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: central-pg-management-release-apk
@@ -96,9 +126,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Central PG Manager (Latest APK)
+          name: Shree Ram Home PG (Latest APK)
           body: |
-            Automated release build of Central PG Management System Android APK.
-            Download `central-pg-manager.apk` below and install on your Android device.
+            Automated signed release build of Shree Ram Home PG Android APK (`com.centralpg.app`).
+            Download `central-pg-manager.apk` below to install or update in place.
           files: build/app/outputs/flutter-apk/central-pg-manager.apk
           prerelease: false
