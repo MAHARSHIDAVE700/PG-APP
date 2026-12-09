@@ -492,14 +492,15 @@ class AppUpdateService {
     bool Function()? isCancelled,
   }) async {
     final cacheRoot = await tempDirProvider();
-    final updatesDir = Directory('${cacheRoot.path}${Platform.pathSeparator}app_updates');
-    if (await updatesDir.exists()) {
-      await for (final entity in updatesDir.list()) {
+    final updatesDir =
+        Directory('${cacheRoot.path}${Platform.pathSeparator}app_updates');
+    if (updatesDir.existsSync()) {
+      for (final entity in updatesDir.listSync()) {
         if (entity is File && entity.path.endsWith('.apk')) {
           final expectedName = 'update_v${config.latestVersionCode}.apk';
           if (!entity.path.endsWith(expectedName)) {
             try {
-              await entity.delete();
+              entity.deleteSync();
             } catch (_) {}
           }
         }
@@ -558,7 +559,7 @@ class AppUpdateService {
   }) async {
     if (filePath == null || filePath.isEmpty) return false;
     final file = File(filePath);
-    if (!await file.exists()) return false;
+    if (!file.existsSync()) return false;
     if (!filePath.endsWith('update_v${config.latestVersionCode}.apk')) {
       return false;
     }

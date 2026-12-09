@@ -506,8 +506,8 @@ void main() {
           onProgress(50 * 1024 * 1024, 100 * 1024 * 1024);
           await progressCompleter.future;
           onProgress(100 * 1024 * 1024, 100 * 1024 * 1024);
-          await destinationFile.parent.create(recursive: true);
-          await destinationFile.writeAsBytes(List<int>.filled(1024, 1));
+          destinationFile.parent.createSync(recursive: true);
+          destinationFile.writeAsBytesSync(List<int>.filled(1024, 1));
           return destinationFile;
         }),
         installerPlatform: installer,
