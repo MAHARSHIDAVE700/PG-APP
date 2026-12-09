@@ -349,15 +349,25 @@ abstract class UpdatePreferencesStore {
 
 class SharedPreferencesUpdateStore implements UpdatePreferencesStore {
   static const String _cachedConfigKey = 'app_update_cached_config_v1';
-  static const String _dismissedCodeKey = 'app_update_dismissed_version_code';
-  static const String _dismissedAtKey = 'app_update_dismissed_at_ms';
+  static const String _dismissalRecordKey = 'app_update_optional_dismissal_v1';
+  static const String _legacyDismissedCodeKey =
+      'app_update_dismissed_version_code';
+  static const String _legacyDismissedAtKey = 'app_update_dismissed_at_ms';
+  static const String _durableFileName = 'app_update_dismissal_v1.json';
   static const Duration optionalCooldown = Duration(hours: 24);
 
-  const SharedPreferencesUpdateStore();
+  final Future<Directory> Function() supportDirProvider;
+
+  const SharedPreferencesUpdateStore({
+    this.supportDirProvider = getApplicationSupportDirectory,
+  });
 
   @override
   Future<AppVersionConfig?> readCachedConfig() async {
     final prefs = await SharedPreferences.getInstance();
+    try {
+      await prefs.reload();
+    } catch (_) {}
     final raw = prefs.getString(_cachedConfigKey);
     if (raw == null || raw.isEmpty) return null;
     try {
@@ -373,17 +383,105 @@ class SharedPreferencesUpdateStore implements UpdatePreferencesStore {
     await prefs.setString(_cachedConfigKey, jsonEncode(config.toJson()));
   }
 
+  ({int versionCode, int dismissedAtMs})? _parseDismissalRecord(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final vc = decoded['version_code'];
+      final ts = decoded['dismissed_at_ms'];
+      if (vc is! int || vc < 1 || ts is! int || ts < 0) return null;
+      return (versionCode: vc, dismissedAtMs: ts);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _encodeDismissalRecord(int versionCode, int dismissedAtMs) {
+    return jsonEncode({
+      'version_code': versionCode,
+      'dismissed_at_ms': dismissedAtMs,
+    });
+  }
+
+  Future<void> _writeDurableFile(String payload) async {
+    try {
+      final dir = await supportDirProvider();
+      if (!dir.existsSync()) {
+        dir.createSync(recursive: true);
+      }
+      final target = File('${dir.path}${Platform.pathSeparator}$_durableFileName');
+      final tmp = File('${target.path}.tmp');
+      tmp.writeAsStringSync(payload, flush: true);
+      tmp.renameSync(target.path);
+    } catch (_) {
+      // Isolated unit tests without path_provider fallback cleanly to SharedPreferences.
+    }
+  }
+
+  Future<String?> _readDurableFile() async {
+    try {
+      final dir = await supportDirProvider();
+      final target = File('${dir.path}${Platform.pathSeparator}$_durableFileName');
+      if (!target.existsSync()) return null;
+      return target.readAsStringSync();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _deleteDurableFile() async {
+    try {
+      final dir = await supportDirProvider();
+      final target = File('${dir.path}${Platform.pathSeparator}$_durableFileName');
+      if (target.existsSync()) {
+        target.deleteSync();
+      }
+    } catch (_) {}
+  }
+
   @override
   Future<bool> shouldSuppressOptionalPrompt(
     int latestVersionCode, {
     DateTime? now,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    final dismissedCode = prefs.getInt(_dismissedCodeKey);
-    final dismissedAtMs = prefs.getInt(_dismissedAtKey);
-    if (dismissedCode == null || dismissedAtMs == null) return false;
-    if (dismissedCode < latestVersionCode) return false;
-    final elapsed = (now ?? DateTime.now()).millisecondsSinceEpoch - dismissedAtMs;
+    try {
+      await prefs.reload();
+    } catch (_) {}
+
+    var record = _parseDismissalRecord(prefs.getString(_dismissalRecordKey));
+
+    if (record == null) {
+      final fileRaw = await _readDurableFile();
+      final fileRecord = _parseDismissalRecord(fileRaw);
+      if (fileRecord != null && fileRaw != null) {
+        record = fileRecord;
+        await prefs.setString(_dismissalRecordKey, fileRaw);
+      }
+    }
+
+    if (record == null) {
+      final legacyCode = prefs.getInt(_legacyDismissedCodeKey);
+      final legacyAt = prefs.getInt(_legacyDismissedAtKey);
+      if (legacyCode != null &&
+          legacyCode >= 1 &&
+          legacyAt != null &&
+          legacyAt >= 0) {
+        record = (versionCode: legacyCode, dismissedAtMs: legacyAt);
+        final migrated = _encodeDismissalRecord(legacyCode, legacyAt);
+        await prefs.setString(_dismissalRecordKey, migrated);
+        await _writeDurableFile(migrated);
+      }
+      await prefs.remove(_legacyDismissedCodeKey);
+      await prefs.remove(_legacyDismissedAtKey);
+    }
+
+    if (record == null) return false;
+    if (record.versionCode < latestVersionCode) return false;
+
+    final elapsed =
+        (now ?? DateTime.now()).millisecondsSinceEpoch - record.dismissedAtMs;
     return elapsed >= 0 && elapsed < optionalCooldown.inMilliseconds;
   }
 
@@ -392,19 +490,23 @@ class SharedPreferencesUpdateStore implements UpdatePreferencesStore {
     int latestVersionCode, {
     DateTime? now,
   }) async {
+    final timestampMs = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    final payload = _encodeDismissalRecord(latestVersionCode, timestampMs);
+
+    await _writeDurableFile(payload);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_dismissedCodeKey, latestVersionCode);
-    await prefs.setInt(
-      _dismissedAtKey,
-      (now ?? DateTime.now()).millisecondsSinceEpoch,
-    );
+    await prefs.setString(_dismissalRecordKey, payload);
+    await prefs.remove(_legacyDismissedCodeKey);
+    await prefs.remove(_legacyDismissedAtKey);
   }
 
   @override
   Future<void> clearOptionalDismissal() async {
+    await _deleteDurableFile();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_dismissedCodeKey);
-    await prefs.remove(_dismissedAtKey);
+    await prefs.remove(_dismissalRecordKey);
+    await prefs.remove(_legacyDismissedCodeKey);
+    await prefs.remove(_legacyDismissedAtKey);
   }
 }
 

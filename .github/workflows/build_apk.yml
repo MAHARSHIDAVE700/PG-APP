@@ -8,6 +8,12 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish to latest GitHub Release and sync version.json'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -245,7 +251,7 @@ jobs:
           path: build/app/outputs/flutter-apk/central-pg-manager.apk
 
       - name: Publish Latest Downloadable APK Release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !contains(github.event.head_commit.message, '[test-apk]') && (github.event_name != 'workflow_dispatch' || inputs.publish_release == true)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -258,7 +264,7 @@ jobs:
           prerelease: false
 
       - name: Sync version.json after successful release publish
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !contains(github.event.head_commit.message, '[test-apk]') && (github.event_name != 'workflow_dispatch' || inputs.publish_release == true)
         env:
           VER_NAME: ${{ steps.app_version.outputs.version_name }}
           VER_CODE: ${{ steps.app_version.outputs.version_code }}

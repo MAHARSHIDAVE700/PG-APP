@@ -80,11 +80,10 @@ class _AppUpdateGateState extends ConsumerState<AppUpdateGate>
 
     if (updateState.showOptionalPrompt && config != null) {
       return PopScope(
-        canPop: !updateState.isBusy,
+        canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (!updateState.isBusy) {
-            ref.read(appUpdateProvider.notifier).dismissOptional();
-          }
+          if (didPop || updateState.isBusy) return;
+          ref.read(appUpdateProvider.notifier).dismissOptional();
         },
         child: Stack(
           children: [
@@ -118,6 +117,13 @@ class _AppUpdateGateState extends ConsumerState<AppUpdateGate>
             ),
           ],
         ),
+      );
+    }
+
+    if (updateState.isSavingDismissal) {
+      return PopScope(
+        canPop: false,
+        child: widget.child,
       );
     }
 

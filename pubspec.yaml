@@ -1,7 +1,7 @@
 name: central_pg_management
 description: Central PG Management System - Multi-owner Flutter Android app backed by Supabase PostgreSQL.
 publish_to: 'none'
-version: 1.1.1+4
+version: 1.1.2+5
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

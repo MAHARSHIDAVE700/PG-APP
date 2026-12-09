@@ -41,6 +41,8 @@ class SettingsScreen extends ConsumerWidget {
     final themeMode = ref.watch(themeModeProvider);
     final showGu = ref.watch(gujaratiLabelsProvider);
     final updateState = ref.watch(appUpdateProvider);
+    final installedVersion =
+        updateState.installed ?? ref.watch(installedAppVersionProvider).valueOrNull;
     final branchesAsync = ref.watch(branchesListProvider);
     final seqAsync = ref.watch(idSequencesProvider);
     final logsAsync = ref.watch(activityLogsProvider);
@@ -167,9 +169,9 @@ class SettingsScreen extends ConsumerWidget {
               leading: const Icon(Icons.system_update_rounded),
               title: const Text('App Version & Updates'),
               subtitle: Text(
-                updateState.installed != null
-                    ? 'Installed: v${updateState.installed!.versionName} (Build ${updateState.installed!.versionCode})'
-                    : 'Check for Shree Ram Home PG updates',
+                installedVersion != null
+                    ? 'Installed: v${installedVersion.versionName} (Build ${installedVersion.versionCode})'
+                    : 'Loading installed app version...',
               ),
               trailing: FilledButton.tonalIcon(
                 onPressed: updateState.checking
