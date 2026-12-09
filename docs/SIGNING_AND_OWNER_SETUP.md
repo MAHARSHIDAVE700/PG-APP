@@ -50,3 +50,9 @@ Earlier test APKs (`central-pg-manager.apk` before permanent signing) used an ep
 1. Open **Supabase Dashboard -> Edge Functions -> Secrets** (or run `supabase secrets set OWNER_REGISTRATION_CODE=NEW_CODE`).
 2. Update `OWNER_REGISTRATION_CODE` to the new code.
 3. Existing owner accounts and active login sessions remain completely unaffected.
+
+---
+
+## 4. Release Build Checklist
+1. Ensure `version: <name>+<code_int>` in `pubspec.yaml` increments `versionCode` for every release.
+2. Push to `main` to build, verify signing certificate (`SHA256: A7:D0:E9:E5:...`), and publish `central-pg-manager.apk` to GitHub Releases.
