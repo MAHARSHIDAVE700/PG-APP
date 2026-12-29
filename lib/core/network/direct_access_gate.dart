@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/app_config.dart';
 import '../theme/app_theme.dart';
-import '../utils/formatters.dart';
+import '../widgets/common_widgets.dart';
 import 'supabase_providers.dart';
 
 typedef DirectSessionFetcher = Future<String> Function(SupabaseClient client);
