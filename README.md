@@ -42,3 +42,4 @@ See [docs/SIGNING_AND_OWNER_SETUP.md](docs/SIGNING_AND_OWNER_SETUP.md) for perma
 
 Push updates to `https://github.com/MAHARSHIDAVE700/PG-APP.git` (`main`). The **Build & Publish Android APK** workflow (`.github/workflows/build_apk.yml`) automatically runs `flutter analyze`, `flutter test`, signs `central-pg-manager.apk` with the permanent release keystore, and publishes it to **GitHub Releases**:
 - Direct download link: `https://github.com/MAHARSHIDAVE700/PG-APP/releases/latest/download/central-pg-manager.apk`
+- Remote app update manifest: `https://raw.githubusercontent.com/MAHARSHIDAVE700/PG-APP/main/version.json`
