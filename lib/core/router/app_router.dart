@@ -1,9 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/network/supabase_providers.dart';
 import '../../features/app_config/app_config_screen.dart';
-import '../../features/auth/login_screen.dart';
 import '../../features/branches/branches_screen.dart';
 import '../../features/complaints/complaints_screen.dart';
 import '../../features/dashboard/dashboard_screen.dart';
@@ -19,42 +16,15 @@ import '../../features/staff/staff_screen.dart';
 import '../../features/staff_attendance/staff_attendance_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final authRefresh = ValueNotifier<int>(0);
-  ref.listen(authStateChangesProvider, (_, __) => authRefresh.value++);
-  ref.listen(currentOwnerProvider, (_, __) => authRefresh.value++);
-
   return GoRouter(
     initialLocation: '/dashboard',
-    refreshListenable: authRefresh,
     redirect: (context, state) {
-      final ownerAsync = ref.read(currentOwnerProvider);
-      final client = ref.read(supabaseClientProvider);
-      final hasSession = client.auth.currentSession != null;
-      final isLogin = state.matchedLocation == '/login';
-
-      if (!hasSession) {
-        return isLogin ? null : '/login';
-      }
-
-      if (ownerAsync.isLoading) {
-        return null;
-      }
-
-      final owner = ownerAsync.valueOrNull;
-      if (owner == null) {
-        return isLogin ? null : '/login';
-      }
-
-      if (isLogin) {
+      if (state.matchedLocation == '/login') {
         return '/dashboard';
       }
       return null;
     },
     routes: [
-      GoRoute(
-        path: '/login',
-        builder: (_, __) => const LoginScreen(),
-      ),
       StatefulShellRoute.indexedStack(
         builder: (_, __, shell) => AppShell(navigationShell: shell),
         branches: [

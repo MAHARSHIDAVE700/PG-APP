@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/network/direct_access_gate.dart';
 import 'core/network/supabase_providers.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
@@ -21,7 +22,9 @@ class CentralPgApp extends ConsumerWidget {
       themeMode: themeMode,
       routerConfig: router,
       builder: (context, child) => AppUpdateGate(
-        child: child ?? const SizedBox.shrink(),
+        child: DirectAccessGate(
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
     );
   }

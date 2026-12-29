@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/network/supabase_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/update/app_update_models.dart';
@@ -89,31 +88,6 @@ class SettingsScreen extends ConsumerWidget {
                           ),
                         ),
                         const StatusBadge(label: 'Owner'),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: () => _changePasswordDialog(context, ref),
-                          icon: const Icon(Icons.lock_reset_rounded, size: 18),
-                          label: const Text('Change Password'),
-                        ),
-                        const SizedBox(width: 10),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppTheme.dangerColor,
-                          ),
-                          onPressed: () async {
-                            await ref
-                                .read(supabaseClientProvider)
-                                .auth
-                                .signOut();
-                            ref.invalidate(currentOwnerProvider);
-                          },
-                          icon: const Icon(Icons.logout_rounded, size: 18),
-                          label: const Text('Sign Out'),
-                        ),
                       ],
                     ),
                   ],
@@ -331,57 +305,6 @@ class SettingsScreen extends ConsumerWidget {
                 ],
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _changePasswordDialog(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final passCtrl = TextEditingController();
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Update Password'),
-        content: TextField(
-          controller: passCtrl,
-          obscureText: true,
-          decoration: const InputDecoration(
-            labelText: 'New Password (min 8 chars)',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final pwd = passCtrl.text.trim();
-              if (pwd.length < 8) return;
-              try {
-                await ref
-                    .read(supabaseClientProvider)
-                    .auth
-                    .updateUser(UserAttributes(password: pwd));
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Password updated.')),
-                  );
-                }
-              } catch (e) {
-                if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    SnackBar(content: Text(friendlyErrorMessage(e))),
-                  );
-                }
-              }
-            },
-            child: const Text('Update'),
           ),
         ],
       ),
