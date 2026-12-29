@@ -64,7 +64,7 @@ class DirectAccessController extends StateNotifier<DirectAccessState> {
   }) : super(DirectAccessState(ready: client.auth.currentSession != null));
 
   Future<void> ensureDirectSession() async {
-    if (client.auth.currentSession != null) {
+    if (state.ready || client.auth.currentSession != null) {
       if (!state.ready) {
         state = const DirectAccessState(ready: true, loading: false);
       }
